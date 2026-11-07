@@ -273,6 +273,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     <div class="panel">
       <div class="stats" id="statsGrid"></div>
     </div>
+    <p class="note">App-Version: 7. November 2026 (Interpreten-Prüfung korrigiert)</p>
     <button class="btn btn-quiet" id="statsBack" type="button">Zurück</button>
   </section>
 </div>
@@ -643,19 +644,48 @@ function titleOk(ans, title) {
     || (t.length >= 10 && t.startsWith(a) && a.length >= t.length * 0.6)
     || (t.length >= 4 && a.length <= t.length * 1.5 && (" " + a + " ").includes(" " + t + " ")));
 }
+// Liefert immer den Listeneintrag ["Titel","Interpret","Alternativen"], egal ob
+// ein Listeneintrag oder ein geladener Rundensong übergeben wird.
+function songEntry(song) {
+  if (Array.isArray(song)) return song;
+  const byIdx = SONGS[song.idx];
+  if (byIdx && byIdx[0] === song.title) return byIdx;
+  return SONGS.find(s => s[0] === song.title && s[1] === song.artist) || [song.title, song.artist, ""];
+}
+// Wörter, die allein noch keinen Interpreten erkennen lassen
+const GENERIC = new Set(["and", "feat", "with", "band", "boys", "girls", "club", "gang", "people", "army",
+  "park", "punk", "beat", "cell", "minds", "brothers", "sisters", "orchestra", "group"]);
 function artistNames(song) {
-  const names = [song[1]].concat(song[2] ? song[2].split("|") : []);
-  const out = new Set();
+  const e = songEntry(song);
+  const names = [e[1]].concat(e[2] ? e[2].split("|") : []);
+  const full = new Set(), words = new Set();
   names.forEach(n => {
-    const v = core(n); if (!v) return; out.add(v);
+    const v = core(n); if (!v) return;
+    full.add(v);
     const w = v.split(" ");
-    if (w.length >= 2 && w[w.length - 1].length >= 5) out.add(w[w.length - 1]); // Nachname reicht, z. B. „Grönemeyer“
+    if (w.length === 2) {                         // Vor- + Nachname: Nachname reicht („Gaga“, „Cash“, „Grönemeyer“)
+      if (w[1].length >= 3 && !GENERIC.has(w[1])) words.add(w[1]);
+    } else if (w.length > 2) {                    // längere Namen: markante Wörter ab 5 Buchstaben („Westernhagen“, „Monsters“)
+      w.slice(1).forEach(x => { if (x.length >= 5 && !GENERIC.has(x)) words.add(x); });
+    }
   });
-  return [...out];
+  return { full: [...full], words: [...words] };
 }
 function artistOk(ans, song) {
   const a = core(ans); if (!a) return false;
-  return artistNames(song).some(n => close(a, n) || (n.length >= 4 && (" " + a + " ").includes(" " + n + " ")));
+  const { full, words } = artistNames(song);
+  if (full.some(n => close(a, n)
+      || (n.length >= 4 && (" " + a + " ").includes(" " + n + " "))
+      || (a.length >= 5 && n.startsWith(a) && a.length >= n.length * 0.6))) return true;
+  const tokens = norm(ans).split(" ");
+  return tokens.some(t => words.some(k => t === k || (k.length >= 6 && close(t, k))));
+}
+// Bewertet eine Antwort – genutzt beim Spielen und beim Nachrechnen alter Runden
+function scoreAnswer(t, a, song) {
+  let okT = titleOk(t, song.title || song[0]), okA = artistOk(a, song);
+  // Felder vertauscht? (Interpret ins Titelfeld getippt und umgekehrt)
+  if (!okT && !okA && titleOk(a, song.title || song[0]) && artistOk(t, song)) { okT = true; okA = true; }
+  return { okT, okA };
 }
 
 /* ---------- Musikkatalog (iTunes Search API, JSONP) ---------- */
@@ -916,9 +946,7 @@ function submit(skipped) {
   const song = game.songs[game.answers.length];
   const t = skipped ? "" : $("ansTitle").value.trim(), a = skipped ? "" : $("ansArtist").value.trim();
   const secs = startedAt ? Math.min(game.time, (performance.now() - startedAt) / 1000) : game.time;
-  const ans = { title: t, artist: a, okT: titleOk(t, song.title), okA: artistOk(a, song), secs: Math.round(secs * 10) / 10 };
-  // Felder vertauscht? (Interpret ins Titelfeld getippt und umgekehrt)
-  if (!ans.okT && !ans.okA && titleOk(a, song.title) && artistOk(t, song)) { ans.okT = true; ans.okA = true; }
+  const ans = Object.assign({ title: t, artist: a, secs: Math.round(secs * 10) / 10 }, scoreAnswer(t, a, song));
   game.answers.push(ans);
   if (game.mode === "daily") store.set("day:" + game.date, game);
   showReveal(song, ans);
@@ -1014,6 +1042,26 @@ function showStats() {
 $("statsBtn").onclick = () => { if (!$("play").hidden && !$("guessArea").hidden) return toast("Erst den Song beenden"); player.pause(); showStats(); };
 $("statsBack").onclick = () => { renderHome(); show("home"); };
 
+// Gespeicherte Runden mit der aktuellen Prüfung neu bewerten (einmal pro Prüf-Version)
+const SCORE_VERSION = 3;
+function rescoreSaved() {
+  if (store.get("scoreVersion", 0) >= SCORE_VERSION) return;
+  try {
+    const hist = store.get("history", {});
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith("tagesmix:day:")) continue;
+      const g = JSON.parse(localStorage.getItem(k));
+      if (!g || !g.songs || !g.answers) continue;
+      g.answers.forEach((ans, j) => { if (g.songs[j]) Object.assign(ans, scoreAnswer(ans.title, ans.artist, g.songs[j])); });
+      localStorage.setItem(k, JSON.stringify(g));
+      if (g.finished && hist[g.date]) hist[g.date] = { p: totalPoints(g), max: g.songs.length * 2 };
+    }
+    store.set("history", hist);
+  } catch (e) {}
+  store.set("scoreVersion", SCORE_VERSION);
+}
+rescoreSaved();
 renderHome();
 </script>
 </body>
