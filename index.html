@@ -161,6 +161,24 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .stat b { display: block; font: 800 28px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
 .stat span { font-size: 13px; color: var(--muted); }
 .note { font-size: 14px; color: var(--muted); }
+.top-links { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.player-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 150px; min-height: 34px; padding: 3px 12px 3px 3px; border-radius: 999px; background: var(--card); border: 1.5px solid var(--line); color: var(--ink); font-weight: 600; font-size: 14px; }
+.player-chip .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; text-transform: uppercase; }
+.people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.people li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.people li:first-child { border-top: 0; }
+.people .who { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.people .who small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+.people .acts { display: flex; gap: 6px; }
+.mini { min-height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 600; font-size: 14px; background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+.mini.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.mini.danger { color: var(--bad); border-color: var(--bad); }
+.add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.add-row input { min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); font: 500 17px var(--font-body); min-width: 0; }
+.add-row input:focus { border-color: var(--accent); outline: none; }
+.add-row .btn { width: auto; min-height: 48px; }
+.share-url { font-size: 14px; color: var(--muted); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 15px; }
 </style>
 </head>
@@ -168,7 +186,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 <div class="app">
   <header class="top">
     <div class="brand"><span class="dot" aria-hidden="true"></span>Tagesmix</div>
-    <button class="link" id="statsBtn" type="button">Statistik</button>
+    <nav class="top-links">
+      <button class="player-chip" id="playerBtn" type="button" aria-label="Wer spielt? Person wechseln"><span class="avatar" id="playerInitial">I</span><span class="pname" id="playerName">Ich</span></button>
+      <button class="link" id="statsBtn" type="button">Statistik</button>
+    </nav>
   </header>
 
   <!-- Startbildschirm -->
@@ -267,13 +288,38 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     <div class="stack" id="endActions"></div>
   </section>
 
+  <!-- Personen & Teilen -->
+  <section id="playersView" class="stack" hidden>
+    <div class="stack" style="gap:6px">
+      <h2>Wer spielt?</h2>
+      <p class="muted">Jede Person hat auf diesem Gerät ihre eigenen Tagesmixe, Punkte und Statistik.</p>
+    </div>
+    <div class="panel">
+      <ul class="people" id="peopleList"></ul>
+      <form id="addPersonForm" class="stack" style="gap:8px" autocomplete="off">
+        <label class="label" for="newPerson">Neue Person</label>
+        <div class="add-row">
+          <input id="newPerson" name="newPerson" type="text" maxlength="20" placeholder="Name, z. B. Jonas" enterkeyhint="done">
+          <button class="btn btn-primary" type="submit">Hinzufügen</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel">
+      <span class="label">Quiz teilen</span>
+      <p>Schick den Link an Freund:innen. Auf ihrem eigenen Handy spielen sie mit eigenem Spielstand, deine Statistik bleibt unberührt. Am selben Tag bekommen alle dieselben Songs, so könnt ihr eure Ergebnisse vergleichen.</p>
+      <p class="share-url" id="shareUrl"></p>
+      <button class="btn btn-quiet" id="shareLinkBtn" type="button">Link teilen</button>
+    </div>
+    <button class="btn btn-quiet" id="playersBack" type="button">Zurück</button>
+  </section>
+
   <!-- Statistik -->
   <section id="statsView" class="stack" hidden>
-    <h2>Statistik</h2>
+    <h2 id="statsTitle">Statistik</h2>
     <div class="panel">
       <div class="stats" id="statsGrid"></div>
     </div>
-    <p class="note">App-Version: 7. November 2026 (Interpreten-Prüfung korrigiert)</p>
+    <p class="note" id="versionNote">App-Version: 3. Dezember 2026</p>
     <button class="btn btn-quiet" id="statsBack" type="button">Zurück</button>
   </section>
 </div>
@@ -284,8 +330,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 <script>
 /* =====================================================================
    SONGLISTE – frei erweiterbar.
-   Format: ["Titel", "Interpret", "weitere akzeptierte Interpreten (mit | getrennt, sonst "")", [Hörprobe]]
-   Der vierte Eintrag (Hörprobe aus dem Apple-Katalog) wurde automatisch erzeugt.
+   Format: ["Titel", "Interpret", "weitere akzeptierte Interpreten (mit | getrennt, sonst "")", Hörprobe]
+   Der vierte Eintrag wurde automatisch erzeugt: entweder die hinterlegte Hörprobe
+   oder (ab der Erweiterung im Dezember 2026) die Apple-Track-ID als Zahl.
    Neue Songs einfach ohne ihn anfügen, z. B. ["Atemlos","Helene Fischer",""] –
    die App sucht sie dann selbst im Katalog.
    Pro Tag werden aus dieser Liste die nächsten Songs gezogen; je länger
@@ -563,7 +610,858 @@ const SONGS = [
   ["Hurra die Welt geht unter","K.I.Z feat. Henning May","K.I.Z|KIZ|Henning May",["221/b3ba834896b517d70550d5c62926759d/11516635323208930753","1Music128/79617b2e2ab7d74106a2660e783729bf/00602547293893.rgb.jpg","2015"]],
   ["Alles nur geklaut","Die Prinzen","",["211/39e438fa379ead3f934c8b932d916865/13339537525969843122","1Music126/3c8f644dd5c81aeb3483a460a656ae57/0888880764560.jpg","1993"]],
   ["Küssen verboten","Die Prinzen","",["221/efbed70aa3bdb816305414e53f9dc8d0/17977693714055213957","1Music116/1727bbabbf1e7e2b154afc5cea922eea/0859381167228.jpg","1992"]],
-  ["Geboren um zu leben","Unheilig","",["211/9386c83dcf96ef3ad7321ee49e9e05fe/16672414022658295234","1Music211/07a95e1f3991c335aaf970c8bad4ccc8/09UMGIM45494.rgb.jpg","2010"]]
+  ["Geboren um zu leben","Unheilig","",["211/9386c83dcf96ef3ad7321ee49e9e05fe/16672414022658295234","1Music211/07a95e1f3991c335aaf970c8bad4ccc8/09UMGIM45494.rgb.jpg","2010"]],
+
+  // Erweiterung Dezember 2026 (vierter Eintrag = Apple-Track-ID)
+  ["Yesterday","The Beatles","",1441133496],
+  ["Here Comes the Sun","The Beatles","",1834474179],
+  ["Come Together","The Beatles","",1441164430],
+  ["Twist and Shout","The Beatles","",1468027676],
+  ["Help!","The Beatles","",1441164536],
+  ["Angie","The Rolling Stones","",1440853240],
+  ["Start Me Up","The Rolling Stones","",1440812153],
+  ["Sympathy for the Devil","The Rolling Stones","",1500643398],
+  ["Good Vibrations","The Beach Boys","",1442865074],
+  ["Surfin' U.S.A.","The Beach Boys","",725823658],
+  ["Mrs. Robinson","Simon & Garfunkel","Simon and Garfunkel",203304387],
+  ["The Sound of Silence","Simon & Garfunkel","Simon and Garfunkel",192480260],
+  ["Bridge over Troubled Water","Simon & Garfunkel","Simon and Garfunkel",324127934],
+  ["The House of the Rising Sun","The Animals","",697238871],
+  ["You Really Got Me","The Kinks","",1436281753],
+  ["California Dreamin'","The Mamas & the Papas","Mamas and Papas",1877963792],
+  ["Light My Fire","The Doors","",640047583],
+  ["Riders on the Storm","The Doors","",640047752],
+  ["Purple Haze","The Jimi Hendrix Experience","Jimi Hendrix|Hendrix",344799464],
+  ["All Along the Watchtower","The Jimi Hendrix Experience","Jimi Hendrix|Hendrix",357653191],
+  ["Have You Ever Seen the Rain","Creedence Clearwater Revival","CCR",1440948088],
+  ["Bad Moon Rising","Creedence Clearwater Revival","CCR",1440952840],
+  ["My Generation","The Who","",1443238754],
+  ["Baba O'Riley","The Who","",1440850320],
+  ["(Sittin' On) The Dock of the Bay","Otis Redding","",995809798],
+  ["Ain't No Mountain High Enough","Marvin Gaye & Tammi Terrell","Marvin Gaye|Tammi Terrell",1440918037],
+  ["I Heard It Through the Grapevine","Marvin Gaye","",1444106658],
+  ["My Girl","The Temptations","",1423301921],
+  ["These Boots Are Made for Walkin'","Nancy Sinatra","",1576574977],
+  ["Me and Bobby McGee","Janis Joplin","",917030915],
+  ["Whole Lotta Love","Led Zeppelin","",580708471],
+  ["Immigrant Song","Led Zeppelin","",580708280],
+  ["Paranoid","Black Sabbath","",1451206494],
+  ["We Will Rock You","Queen","",6781080737],
+  ["We Are the Champions","Queen","",6781081102],
+  ["Somebody to Love","Queen","",6781080944],
+  ["Radio Ga Ga","Queen","",6781461213],
+  ["I Want to Break Free","Queen","",6781461224],
+  ["Killer Queen","Queen","",6781027640],
+  ["Waterloo","ABBA","",1530392253],
+  ["Gimme! Gimme! Gimme! (A Man After Midnight)","ABBA","",1440816980],
+  ["The Winner Takes It All","ABBA","",1422648844],
+  ["Money, Money, Money","ABBA","",1440816971],
+  ["Take a Chance on Me","ABBA","",1440821177],
+  ["Super Trouper","ABBA","",1440823933],
+  ["Fernando","ABBA","",1422648968],
+  ["How Deep Is Your Love","Bee Gees","",1445668463],
+  ["Night Fever","Bee Gees","",1423195096],
+  ["Tragedy","Bee Gees","",1423191435],
+  ["Tiny Dancer","Elton John","",1440643464],
+  ["Crocodile Rock","Elton John","",1440926343],
+  ["Sacrifice","Elton John","",1440918552],
+  ["Candle in the Wind","Elton John","",1484998279],
+  ["Sailing","Rod Stewart","",295534403],
+  ["Da Ya Think I'm Sexy?","Rod Stewart","",295535860],
+  ["Maggie May","Rod Stewart","",1469581280],
+  ["Dreams","Fleetwood Mac","",594061856],
+  ["Go Your Own Way","Fleetwood Mac","",202271971],
+  ["Everywhere","Fleetwood Mac","",202272247],
+  ["Little Lies","Fleetwood Mac","",202272697],
+  ["Sweet Home Alabama","Lynyrd Skynyrd","",1484427991],
+  ["Free Bird","Lynyrd Skynyrd","",1423763344],
+  ["Take It Easy","Eagles","",635791802],
+  ["Born to Be Wild","Steppenwolf","",1440860171],
+  ["American Pie","Don McLean","",1440834619],
+  ["I Feel Love","Donna Summer","",1423304604],
+  ["Hot Stuff","Donna Summer","",1425179373],
+  ["That's the Way (I Like It)","KC and the Sunshine Band","KC & the Sunshine Band",1039402934],
+  ["Celebration","Kool & the Gang","Kool and the Gang",1426957035],
+  ["We Are Family","Sister Sledge","",281713777],
+  ["You're the First, the Last, My Everything","Barry White","",1431053623],
+  ["Isn't She Lovely","Stevie Wonder","",6829016315],
+  ["Sir Duke","Stevie Wonder","",6829016306],
+  ["I Just Called to Say I Love You","Stevie Wonder","",1446743353],
+  ["ABC","The Jackson 5","Jackson Five",1442885978],
+  ["I Want You Back","The Jackson 5","Jackson Five",1443222051],
+  ["London Calling","The Clash","",860954907],
+  ["Should I Stay or Should I Go","The Clash","",647981676],
+  ["Blitzkrieg Bop","Ramones","",1127410268],
+  ["Heart of Glass","Blondie","",724579519],
+  ["Call Me","Blondie","",716231650],
+  ["Roxanne","The Police","",1440797616],
+  ["Message in a Bottle","The Police","",1440744163],
+  ["The Logical Song","Supertramp","",1440521625],
+  ["Breakfast in America","Supertramp","",1880517875],
+  ["Sultans of Swing","Dire Straits","",1440801919],
+  ["Money for Nothing","Dire Straits","",1622635805],
+  ["Walk of Life","Dire Straits","",1802857118],
+  ["Brothers in Arms","Dire Straits","",1565392081],
+  ["I Was Made for Lovin' You","Kiss","",1440861216],
+  ["Thunderstruck","AC/DC","",574051407],
+  ["You Shook Me All Night Long","AC/DC","",574050607],
+  ["T.N.T.","AC/DC","",574124824],
+  ["Dream On","Aerosmith","",1660110152],
+  ["I Don't Want to Miss a Thing","Aerosmith","",1660108804],
+  ["More Than a Feeling","Boston","",913902137],
+  ["Mr. Blue Sky","Electric Light Orchestra","ELO",196426738],
+  ["Piano Man","Billy Joel","",474764243],
+  ["Uptown Girl","Billy Joel","",158816148],
+  ["We Didn't Start the Fire","Billy Joel","",158619054],
+  ["Father and Son","Cat Stevens","Yusuf",1535561410],
+  ["No Woman, No Cry","Bob Marley & The Wailers","Bob Marley|Marley",1440861526],
+  ["Could You Be Loved","Bob Marley & The Wailers","Bob Marley|Marley",1740845888],
+  ["Three Little Birds","Bob Marley & The Wailers","Bob Marley|Marley",1625213809],
+  ["Is This Love","Bob Marley & The Wailers","Bob Marley|Marley",1440811844],
+  ["Like a Rolling Stone","Bob Dylan","",201281527],
+  ["Knockin' on Heaven's Door","Bob Dylan","",834450829],
+  ["Heart of Gold","Neil Young","",1015739546],
+  ["Free Fallin'","Tom Petty","",1469579716],
+  ["I Won't Back Down","Tom Petty","",1440825623],
+  ["Dancing in the Dark","Bruce Springsteen","",1733551815],
+  ["Streets of Philadelphia","Bruce Springsteen","",1435854693],
+  ["Brown Eyed Girl","Van Morrison","",1838782096],
+  ["Smooth","Santana feat. Rob Thomas","Santana|Rob Thomas",354579303],
+  ["Hold the Line","Toto","",198227598],
+  ["Rosanna","Toto","",185716601],
+  ["I Want to Know What Love Is","Foreigner","",284531789],
+  ["Cold as Ice","Foreigner","",309576633],
+  ["Dust in the Wind","Kansas","",158580601],
+  ["Carry On Wayward Son","Kansas","",158580367],
+  ["I'd Do Anything for Love (But I Won't Do That)","Meat Loaf","",724203469],
+  ["Bat Out of Hell","Meat Loaf","",991385384],
+  ["Rockin' All Over the World","Status Quo","",1443403234],
+  ["In the Army Now","Status Quo","",1421597709],
+  ["Living Next Door to Alice","Smokie","",290383538],
+  ["Yes Sir, I Can Boogie","Baccara","",313627630],
+  ["Ma Baker","Boney M.","",402741465],
+  ["Rivers of Babylon","Boney M.","",402741385],
+  ["You're My Heart, You're My Soul","Modern Talking","",348891988],
+  ["Cheri Cheri Lady","Modern Talking","",348891989],
+  ["Brother Louie","Modern Talking","",348891991],
+  ["Beat It","Michael Jackson","",310505615],
+  ["Smooth Criminal","Michael Jackson","",159294551],
+  ["Man in the Mirror","Michael Jackson","",273598923],
+  ["Black or White","Michael Jackson","",273598926],
+  ["Bad","Michael Jackson","",551515708],
+  ["Don't Stop 'Til You Get Enough","Michael Jackson","",186166292],
+  ["Material Girl","Madonna","",80815209],
+  ["La Isla Bonita","Madonna","",80815277],
+  ["Vogue","Madonna","",83371738],
+  ["Like a Virgin","Madonna","",80815215],
+  ["Hung Up","Madonna","",91989806],
+  ["When Doves Cry","Prince","",1229320475],
+  ["Kiss","Prince","",260336471],
+  ["I Wanna Dance with Somebody (Who Loves Me)","Whitney Houston","",266232820],
+  ["I Will Always Love You","Whitney Houston","",1820060469],
+  ["How Will I Know","Whitney Houston","",1784790781],
+  ["The Best","Tina Turner","",697409668],
+  ["What's Love Got to Do with It","Tina Turner","",995304381],
+  ["In the Air Tonight","Phil Collins","",1076060806],
+  ["Another Day in Paradise","Phil Collins","",1148701937],
+  ["You Can't Hurry Love","Phil Collins","",1081949488],
+  ["Land of Confusion","Genesis","",396483791],
+  ["Invisible Touch","Genesis","",396483776],
+  ["Careless Whisper","George Michael","",193085066],
+  ["Faith","George Michael","",395918958],
+  ["Freedom! '90","George Michael","",429945700],
+  ["Club Tropicana","Wham!","",206897937],
+  ["Hungry Like the Wolf","Duran Duran","",693610779],
+  ["Ordinary World","Duran Duran","",696247422],
+  ["True","Spandau Ballet","",697480528],
+  ["Everybody Wants to Rule the World","Tears for Fears","",1440825289],
+  ["Shout","Tears for Fears","",1440813509],
+  ["Enjoy the Silence","Depeche Mode","",1174246889],
+  ["Personal Jesus","Depeche Mode","",1332108181],
+  ["Just Can't Get Enough","Depeche Mode","",665413042],
+  ["Friday I'm in Love","The Cure","",1440932986],
+  ["Boys Don't Cry","The Cure","",1440932663],
+  ["Just Like Heaven","The Cure","",1452806384],
+  ["Blue Monday","New Order","",264135997],
+  ["It's a Sin","Pet Shop Boys","",1318903989],
+  ["West End Girls","Pet Shop Boys","",1321155903],
+  ["Go West","Pet Shop Boys","",696084759],
+  ["A Little Respect","Erasure","",1676086265],
+  ["Smalltown Boy","Bronski Beat","",1434868877],
+  ["You Keep Me Hangin' On","Kim Wilde","",1443630839],
+  ["Never Gonna Give You Up","Rick Astley","",1773293593],
+  ["You Spin Me Round (Like a Record)","Dead or Alive","",211418804],
+  ["Too Shy","Kajagoogoo","",712260330],
+  ["Down Under","Men at Work","",282960968],
+  ["Jump","Van Halen","",976832495],
+  ["You Give Love a Bad Name","Bon Jovi","",1422954999],
+  ["Always","Bon Jovi","",1423285054],
+  ["Bed of Roses","Bon Jovi","",1440677680],
+  ["Pour Some Sugar on Me","Def Leppard","",1440907217],
+  ["Welcome to the Jungle","Guns N' Roses","",1377826728],
+  ["November Rain","Guns N' Roses","",1644730834],
+  ["Paradise City","Guns N' Roses","",1377813298],
+  ["Nothing Else Matters","Metallica","",1571969050],
+  ["Enter Sandman","Metallica","",1571983951],
+  ["Run to the Hills","Iron Maiden","",979954060],
+  ["It Must Have Been Love","Roxette","",976541447],
+  ["The Look","Roxette","",935672093],
+  ["Listen to Your Heart","Roxette","",1792434919],
+  ["Joyride","Roxette","",1590539083],
+  ["Heaven Is a Place on Earth","Belinda Carlisle","",1818602240],
+  ["Time After Time","Cyndi Lauper","",6814864756],
+  ["True Colors","Cyndi Lauper","",193521054],
+  ["The Power of Love","Huey Lewis & the News","Huey Lewis",725785116],
+  ["Footloose","Kenny Loggins","",1164757333],
+  ["Danger Zone","Kenny Loggins","",427594233],
+  ["Flashdance... What a Feeling","Irene Cara","",280711410],
+  ["Take My Breath Away","Berlin","",387194076],
+  ["Venus","Bananarama","",1299157681],
+  ["With or Without You","U2","",1445668000],
+  ["One","U2","",1440655979],
+  ["Beautiful Day","U2","",1443100723],
+  ["Sunday Bloody Sunday","U2","",1440729870],
+  ["I Still Haven't Found What I'm Looking For","U2","",1443155644],
+  ["Need You Tonight","INXS","",1440855412],
+  ["Walk Like an Egyptian","The Bangles","",323489066],
+  ["Eternal Flame","The Bangles","",185603176],
+  ["Hello","Lionel Richie","",1440783181],
+  ["All Night Long (All Night)","Lionel Richie","",1440809027],
+  ["Say You, Say Me","Lionel Richie","",1443932453],
+  ["White Wedding","Billy Idol","",1767078753],
+  ["Summer of '69","Bryan Adams","",1440823965],
+  ["(Everything I Do) I Do It for You","Bryan Adams","",1870995778],
+  ["Heaven","Bryan Adams","",1440823902],
+  ["The Lady in Red","Chris de Burgh","",1435413620],
+  ["Unchain My Heart","Joe Cocker","",696855273],
+  ["You Can Leave Your Hat On","Joe Cocker","",696198625],
+  ["Self Control","Laura Branigan","",253339456],
+  ["Live Is Life","Opus","",1537154713],
+  ["Forever Young","Alphaville","",1447700503],
+  ["Big in Japan","Alphaville","",65122498],
+  ["Jeanny","Falco","",1080798636],
+  ["The Riddle","Nik Kershaw","",1443925194],
+  ["Sledgehammer","Peter Gabriel","",987872731],
+  ["Nothing's Gonna Stop Us Now","Starship","",1446278331],
+  ["Maniac","Michael Sembello","",1425259944],
+  ["Moonlight Shadow","Mike Oldfield feat. Maggie Reilly","Mike Oldfield|Maggie Reilly",1440657522],
+  ["Holding Back the Years","Simply Red","",294361564],
+  ["There Must Be an Angel (Playing with My Heart)","Eurythmics","",268544358],
+  ["Red Red Wine","UB40","",723495673],
+  ["Kayleigh","Marillion","",1227898075],
+  ["Come as You Are","Nirvana","",1413921156],
+  ["Lithium","Nirvana","",1440783764],
+  ["Alive","Pearl Jam","",425465319],
+  ["Scar Tissue","Red Hot Chili Peppers","",945575409],
+  ["Can't Stop","Red Hot Chili Peppers","",945578427],
+  ["Otherside","Red Hot Chili Peppers","",948446133],
+  ["Snow (Hey Oh)","Red Hot Chili Peppers","",207928116],
+  ["Give It Away","Red Hot Chili Peppers","",945581838],
+  ["Don't Look Back in Anger","Oasis","",1525933492],
+  ["Champagne Supernova","Oasis","",1525933850],
+  ["Girls & Boys","Blur","",699665410],
+  ["Parklife","Blur","",699606039],
+  ["Common People","Pulp","",1699708338],
+  ["Lovefool","The Cardigans","",1450141548],
+  ["My Favourite Game","The Cardigans","",1450139395],
+  ["Don't Speak","No Doubt","",1440845557],
+  ["Just a Girl","No Doubt","",1440845532],
+  ["Dreams","The Cranberries","",6765562553],
+  ["Ode to My Family","The Cranberries","",1440745655],
+  ["Karma Police","Radiohead","",1097861836],
+  ["No Surprises","Radiohead","",1097861842],
+  ["Man on the Moon","R.E.M.","",1440947552],
+  ["Shiny Happy People","R.E.M.","",1440945300],
+  ["Wake Me Up When September Ends","Green Day","",207192838],
+  ["Pretty Fly (for a White Guy)","The Offspring","",1440881518],
+  ["The Kids Aren't Alright","The Offspring","",1440881625],
+  ["Self Esteem","The Offspring","",1485034811],
+  ["All the Small Things","Blink-182","",1444118647],
+  ["What's My Age Again?","Blink-182","",1444118643],
+  ["The Bad Touch","Bloodhound Gang","",1440783497],
+  ["Mambo No. 5 (A Little Bit of...)","Lou Bega","",1318383096],
+  ["Livin' la Vida Loca","Ricky Martin","",192821659],
+  ["The Ketchup Song (Aserejé)","Las Ketchup","",1362213727],
+  ["Macarena","Los Del Rio","",258647542],
+  ["Saturday Night","Whigfield","",120152901],
+  ["Boom, Boom, Boom, Boom!!","Vengaboys","",1631123484],
+  ["We Like to Party! (The Vengabus)","Vengaboys","",1755762803],
+  ["How Much Is the Fish?","Scooter","",1720166716],
+  ["Hyper Hyper","Scooter","",1720167502],
+  ["Maria (I Like It Loud)","Scooter","",1674664010],
+  ["Sing Hallelujah!","Dr. Alban","",1614479935],
+  ["No Limit","2 Unlimited","",1537984200],
+  ["Get Ready for This","2 Unlimited","",311572493],
+  ["Captain Jack","Captain Jack","",1030337001],
+  ["Be My Lover","La Bouche","",973015801],
+  ["Another Night","Real McCoy","",271452961],
+  ["All That She Wants","Ace of Base","",964223385],
+  ["The Sign","Ace of Base","",512526590],
+  ["Happy Nation","Ace of Base","",1682506242],
+  ["Somebody Dance with Me","DJ BoBo","",1438903535],
+  ["Chihuahua","DJ BoBo","",1438903518],
+  ["Cotton Eye Joe","Rednex","",1297392650],
+  ["Everybody (Backstreet's Back)","Backstreet Boys","",6791785849],
+  ["As Long as You Love Me","Backstreet Boys","",533020726],
+  ["Bye Bye Bye","*NSYNC","NSYNC|N Sync",254906599],
+  ["It's Gonna Be Me","*NSYNC","NSYNC|N Sync",254906796],
+  ["Back for Good","Take That","",299699600],
+  ["Patience","Take That","",1440762915],
+  ["Shine","Take That","",1440762936],
+  ["No Matter What","Boyzone","",1413122440],
+  ["Flying Without Wings","Westlife","",266441700],
+  ["Spice Up Your Life","Spice Girls","",724614188],
+  ["Say You'll Be There","Spice Girls","",1582664925],
+  ["2 Become 1","Spice Girls","",723398317],
+  ["Stop","Spice Girls","",724614202],
+  ["Angels","Robbie Williams","",727506102],
+  ["Feel","Robbie Williams","",727506071],
+  ["Let Me Entertain You","Robbie Williams","",727506226],
+  ["Rock DJ","Robbie Williams","",723641424],
+  ["She's the One","Robbie Williams","",724040025],
+  ["Supreme","Robbie Williams","",723641458],
+  ["Oops!... I Did It Again","Britney Spears","",1806140836],
+  ["Womanizer","Britney Spears","",990422390],
+  ["Gimme More","Britney Spears","",686780571],
+  ["Genie in a Bottle","Christina Aguilera","",1308542773],
+  ["Beautiful","Christina Aguilera","",279647290],
+  ["All I Want for Christmas Is You","Mariah Carey","",1480780254],
+  ["Hero","Mariah Carey","",269295868],
+  ["We Belong Together","Mariah Carey","",1549739422],
+  ["My Heart Will Go On","Celine Dion","Céline Dion",1481507900],
+  ["Un-Break My Heart","Toni Braxton","",526521417],
+  ["The Boy Is Mine","Brandy & Monica","Brandy|Monica",20913041],
+  ["Waterfalls","TLC","",270246724],
+  ["Say My Name","Destiny's Child","",266809802],
+  ["Survivor","Destiny's Child","",258513110],
+  ["Doo Wop (That Thing)","Lauryn Hill","Ms. Lauryn Hill",457005187],
+  ["Killing Me Softly with His Song","Fugees","The Fugees",1054461710],
+  ["Ready or Not","Fugees","The Fugees",1031604984],
+  ["Men in Black","Will Smith","",279366591],
+  ["Gettin' Jiggy wit It","Will Smith","",273258819],
+  ["Miami","Will Smith","",273258828],
+  ["California Love","2Pac feat. Dr. Dre","2Pac|Tupac|Dr. Dre",1440662041],
+  ["Changes","2Pac","Tupac",1440662037],
+  ["Still D.R.E.","Dr. Dre feat. Snoop Dogg","Dr. Dre|Snoop Dogg",1444156738],
+  ["Drop It Like It's Hot","Snoop Dogg feat. Pharrell","Snoop Dogg|Pharrell|Pharrell Williams",1445287607],
+  ["I'll Be Missing You","Puff Daddy feat. Faith Evans","Puff Daddy|P. Diddy|Diddy|Faith Evans",80969486],
+  ["Jump Around","House of Pain","",1604628161],
+  ["Insane in the Brain","Cypress Hill","",1249588398],
+  ["Regulate","Warren G & Nate Dogg","Warren G|Nate Dogg",1442835383],
+  ["Kiss from a Rose","Seal","",30475379],
+  ["Nothing Compares 2 U","Sinéad O'Connor","",1629185307],
+  ["One of Us","Joan Osborne","",1643512621],
+  ["You Oughta Know","Alanis Morissette","",1616469661],
+  ["Truly Madly Deeply","Savage Garden","",157485088],
+  ["I Want You","Savage Garden","",157485087],
+  ["MMMBop","Hanson","",1440790544],
+  ["Tubthumping","Chumbawamba","",693617611],
+  ["Save Tonight","Eagle-Eye Cherry","",1440918860],
+  ["Lemon Tree","Fools Garden","",1642721873],
+  ["Man! I Feel Like a Woman!","Shania Twain","",1445668856],
+  ["That Don't Impress Me Much","Shania Twain","",1445669387],
+  ["You're Still the One","Shania Twain","",1713844683],
+  ["Are You Gonna Go My Way","Lenny Kravitz","",712353794],
+  ["Fly Away","Lenny Kravitz","",723338326],
+  ["Virtual Insanity","Jamiroquai","",1479062292],
+  ["Cosmic Girl","Jamiroquai","",1479062293],
+  ["Firestarter","The Prodigy","Prodigy",1450124083],
+  ["Breathe","The Prodigy","Prodigy",1450124067],
+  ["One More Time","Daft Punk","",697195462],
+  ["Around the World","Daft Punk","",696886431],
+  ["Harder, Better, Faster, Stronger","Daft Punk","",697195787],
+  ["Natural Blues","Moby","",1436695390],
+  ["Praise You","Fatboy Slim","",1436133783],
+  ["The Rockafeller Skank","Fatboy Slim","",1436057331],
+  ["Right Here, Right Now","Fatboy Slim","",1436057203],
+  ["Insomnia","Faithless","",557828921],
+  ["We Come 1","Faithless","",207180929],
+  ["Children","Robert Miles","",1499501867],
+  ["9 PM (Till I Come)","ATB","",350475463],
+  ["Sandstorm","Darude","",338349243],
+  ["Better Off Alone","Alice Deejay","",1631123438],
+  ["Lady (Hear Me Tonight)","Modjo","",692624954],
+  ["It Wasn't Me","Shaggy feat. Rikrok","Shaggy|Rikrok",1443754178],
+  ["Boombastic","Shaggy","",775997122],
+  ["Hero","Enrique Iglesias","",1440800474],
+  ["Bailando","Enrique Iglesias feat. Descemer Bueno & Gente de Zona","Enrique Iglesias|Enrique",1444629930],
+  ["On the Floor","Jennifer Lopez feat. Pitbull","Jennifer Lopez|J.Lo|JLo|Pitbull",1442786316],
+  ["Let's Get Loud","Jennifer Lopez","J.Lo|JLo",265144078],
+  ["The Real Slim Shady","Eminem","",1440906589],
+  ["Stan","Eminem feat. Dido","Eminem|Dido",1440906513],
+  ["Mockingbird","Eminem","",1425131554],
+  ["Love the Way You Lie","Eminem feat. Rihanna","Eminem|Rihanna",1440782199],
+  ["Not Afraid","Eminem","",1836036167],
+  ["What I've Done","Linkin Park","",590427450],
+  ["Crawling","Linkin Park","",591534780],
+  ["Somewhere I Belong","Linkin Park","",590423282],
+  ["My Immortal","Evanescence","",6810408521],
+  ["Complicated","Avril Lavigne","",315025823],
+  ["Sk8er Boi","Avril Lavigne","",555165330],
+  ["Girlfriend","Avril Lavigne","",356980430],
+  ["I'm with You","Avril Lavigne","",315025828],
+  ["Get the Party Started","P!nk","Pink",1459185350],
+  ["So What","P!nk","Pink",458933328],
+  ["Just Give Me a Reason","P!nk feat. Nate Ruess","Pink|P!nk|Nate Ruess",576949282],
+  ["Try","P!nk","Pink",576949281],
+  ["Since U Been Gone","Kelly Clarkson","",275765380],
+  ["Because of You","Kelly Clarkson","",275765399],
+  ["Stronger (What Doesn't Kill You)","Kelly Clarkson","",464532969],
+  ["I'm Like a Bird","Nelly Furtado","",1535124827],
+  ["Maneater","Nelly Furtado","",1442463828],
+  ["Say It Right","Nelly Furtado","",6806437217],
+  ["Promiscuous","Nelly Furtado feat. Timbaland","Nelly Furtado|Timbaland",1442463848],
+  ["Dilemma","Nelly feat. Kelly Rowland","Nelly|Kelly Rowland",1440735612],
+  ["Hot in Herre","Nelly","",1440735156],
+  ["Yeah!","Usher feat. Lil Jon & Ludacris","Usher|Lil Jon|Ludacris",386153478],
+  ["Ms. Jackson","OutKast","",1535277653],
+  ["Hollaback Girl","Gwen Stefani","",1491226770],
+  ["The Sweet Escape","Gwen Stefani feat. Akon","Gwen Stefani|Akon",1444013870],
+  ["Lonely","Akon","",1443624297],
+  ["Right Now (Na Na Na)","Akon","",1440742169],
+  ["Get Busy","Sean Paul","",1652782418],
+  ["Temperature","Sean Paul","",80429794],
+  ["Whenever, Wherever","Shakira","",1593887503],
+  ["She Wolf","Shakira","",340234622],
+  ["Pump It","The Black Eyed Peas","Black Eyed Peas",1442873791],
+  ["Boom Boom Pow","The Black Eyed Peas","Black Eyed Peas",1444304123],
+  ["Let's Get It Started","The Black Eyed Peas","Black Eyed Peas",1443804954],
+  ["Cry Me a River","Justin Timberlake","",252606592],
+  ["SexyBack","Justin Timberlake","",400946435],
+  ["Mirrors","Justin Timberlake","",1441493608],
+  ["Can't Stop the Feeling!","Justin Timberlake","",1782968833],
+  ["Rock Your Body","Justin Timberlake","",252606598],
+  ["Stronger","Kanye West","",1442846328],
+  ["Gold Digger","Kanye West feat. Jamie Foxx","Kanye West|Kanye|Jamie Foxx",1440763833],
+  ["Empire State of Mind","Jay-Z & Alicia Keys","Jay-Z|Jay Z|Alicia Keys",6781514665],
+  ["Fallin'","Alicia Keys","",256937038],
+  ["No One","Alicia Keys","",294461792],
+  ["Girl on Fire","Alicia Keys","",562189342],
+  ["Irreplaceable","Beyoncé","",296790943],
+  ["Run the World (Girls)","Beyoncé","",433534011],
+  ["Diamonds","Rihanna","",1417177301],
+  ["We Found Love","Rihanna feat. Calvin Harris","Rihanna|Calvin Harris",1443062143],
+  ["Only Girl (In the World)","Rihanna","",1442286243],
+  ["Don't Stop the Music","Rihanna","",1444582215],
+  ["Work","Rihanna feat. Drake","Rihanna|Drake",1443231169],
+  ["Bleeding Love","Leona Lewis","",270153278],
+  ["Mercy","Duffy","",1440743845],
+  ["Back to Black","Amy Winehouse","",1440856228],
+  ["You Know I'm No Good","Amy Winehouse","",1422677782],
+  ["Make You Feel My Love","Adele","",270409634],
+  ["Set Fire to the Rain","Adele","",403037888],
+  ["Skyfall","Adele","",566322365],
+  ["Easy On Me","Adele","",1590036021],
+  ["You're Beautiful","James Blunt","",73612881],
+  ["1973","James Blunt","",714586430],
+  ["You Give Me Something","James Morrison","",1443003111],
+  ["Bad Day","Daniel Powter","",63816165],
+  ["Somewhere Only We Know","Keane","",1440859675],
+  ["Everybody's Changing","Keane","",1440798481],
+  ["The Scientist","Coldplay","",1122776155],
+  ["Paradise","Coldplay","",726373148],
+  ["A Sky Full of Stars","Coldplay","",829910927],
+  ["Something Just Like This","The Chainsmokers & Coldplay","Chainsmokers|Coldplay",1207120448],
+  ["Somebody Told Me","The Killers","",1526194195],
+  ["Human","The Killers","",1445304393],
+  ["When You Were Young","The Killers","",1440891558],
+  ["Take Me Out","Franz Ferdinand","",315844084],
+  ["Do I Wanna Know?","Arctic Monkeys","",663097965],
+  ["I Bet You Look Good on the Dancefloor","Arctic Monkeys","",111153391],
+  ["505","Arctic Monkeys","",251127052],
+  ["Ruby","Kaiser Chiefs","",1443919262],
+  ["I Predict a Riot","Kaiser Chiefs","",1440954740],
+  ["How to Save a Life","The Fray","",385629752],
+  ["Run","Snow Patrol","",1673626838],
+  ["Uprising","Muse","",539822007],
+  ["Supermassive Black Hole","Muse","",992221997],
+  ["Starlight","Muse","",992221996],
+  ["Last Nite","The Strokes","",269080590],
+  ["Are You Gonna Be My Girl","Jet","",1778047973],
+  ["This Love","Maroon 5","",1428782513],
+  ["She Will Be Loved","Maroon 5","",1440851722],
+  ["Memories","Maroon 5","",1571176664],
+  ["I Ain't Worried","OneRepublic","",1754637010],
+  ["Hey, Soul Sister","Train","",333325853],
+  ["Drops of Jupiter","Train","",311629509],
+  ["I'm Yours","Jason Mraz","",277636170],
+  ["Grace Kelly","Mika","",1440803014],
+  ["Relax, Take It Easy","Mika","",1440803062],
+  ["I Don't Feel Like Dancin'","Scissor Sisters","",1442963300],
+  ["How You Remind Me","Nickelback","",719617242],
+  ["Rockstar","Nickelback","",316821459],
+  ["Photograph","Nickelback","",214403497],
+  ["Kryptonite","3 Doors Down","Three Doors Down",1440664900],
+  ["Here Without You","3 Doors Down","Three Doors Down",1440739980],
+  ["Sugar, We're Goin Down","Fall Out Boy","",1440749374],
+  ["Centuries","Fall Out Boy","",1440826614],
+  ["I Write Sins Not Tragedies","Panic! at the Disco","Panic at the Disco",1225275591],
+  ["High Hopes","Panic! at the Disco","Panic at the Disco",1361152303],
+  ["Welcome to the Black Parade","My Chemical Romance","",1156310692],
+  ["Misery Business","Paramore","",604804763],
+  ["Still into You","Paramore","",593148441],
+  ["Chop Suey!","System of a Down","",273714640],
+  ["Everlong","Foo Fighters","",334812013],
+  ["The Pretender","Foo Fighters","",334812015],
+  ["Learn to Fly","Foo Fighters","",278229654],
+  ["Best of You","Foo Fighters","",300855110],
+  ["No One Knows","Queens of the Stone Age","",1440910536],
+  ["Lonely Boy","The Black Keys","",1052966684],
+  ["I Will Wait","Mumford & Sons","Mumford and Sons",1444044841],
+  ["Ophelia","The Lumineers","",1754016949],
+  ["Take Me to Church","Hozier","",1440827162],
+  ["Budapest","George Ezra","",858633782],
+  ["Shotgun","George Ezra","",1331589486],
+  ["Green Green Grass","George Ezra","",1665754625],
+  ["Human","Rag'n'Bone Man","",1303447606],
+  ["Summer","Calvin Harris","",922876189],
+  ["Feel So Close","Calvin Harris","",450132719],
+  ["This Is What You Came For","Calvin Harris feat. Rihanna","Calvin Harris|Rihanna",1108212668],
+  ["One Kiss","Calvin Harris & Dua Lipa","Calvin Harris|Dua Lipa",1364709436],
+  ["Memories","David Guetta feat. Kid Cudi","David Guetta|Kid Cudi",699632685],
+  ["Without You","David Guetta feat. Usher","David Guetta|Usher",726390537],
+  ["Don't You Worry Child","Swedish House Mafia feat. John Martin","Swedish House Mafia|John Martin",6798736832],
+  ["Hey Brother","Avicii","",1807714126],
+  ["The Nights","Avicii","",1440829549],
+  ["Waiting for Love","Avicii","",1440834312],
+  ["Firestone","Kygo feat. Conrad Sewell","Kygo|Conrad Sewell",1091453645],
+  ["It Ain't Me","Kygo & Selena Gomez","Kygo|Selena Gomez",1205671288],
+  ["Prayer in C","Lilly Wood & The Prick and Robin Schulz","Lilly Wood and the Prick|Robin Schulz",1465751570],
+  ["Sugar","Robin Schulz feat. Francesco Yates","Robin Schulz|Francesco Yates",1016008710],
+  ["Ain't Nobody (Loves Me Better)","Felix Jaehn feat. Jasmine Thompson","Felix Jaehn|Jasmine Thompson",1444888648],
+  ["Are You with Me","Lost Frequencies","",899597236],
+  ["Where Are You Now","Lost Frequencies & Calum Scott","Lost Frequencies|Calum Scott",1576395046],
+  ["Animals","Martin Garrix","",1670593167],
+  ["Scared to Be Lonely","Martin Garrix & Dua Lipa","Martin Garrix|Dua Lipa",1196786344],
+  ["Don't Let Me Down","The Chainsmokers feat. Daya","Chainsmokers|Daya",1170699706],
+  ["Rather Be","Clean Bandit feat. Jess Glynne","Clean Bandit|Jess Glynne",742117652],
+  ["Symphony","Clean Bandit feat. Zara Larsson","Clean Bandit|Zara Larsson",1436738923],
+  ["Rockabye","Clean Bandit feat. Sean Paul & Anne-Marie","Clean Bandit|Sean Paul|Anne-Marie",1164046335],
+  ["Lush Life","Zara Larsson","",1201058113],
+  ["Blurred Lines","Robin Thicke feat. T.I. & Pharrell","Robin Thicke|Pharrell|Pharrell Williams",1442971656],
+  ["Party Rock Anthem","LMFAO","",1445840683],
+  ["Sexy and I Know It","LMFAO","",1445840685],
+  ["Timber","Pitbull feat. Kesha","Pitbull|Kesha|Ke$ha",721686248],
+  ["Give Me Everything","Pitbull feat. Ne-Yo, Afrojack & Nayer","Pitbull|Ne-Yo|Afrojack",1307027266],
+  ["TiK ToK","Kesha","Ke$ha",381237322],
+  ["Low","Flo Rida feat. T-Pain","Flo Rida|T-Pain",275504060],
+  ["Whistle","Flo Rida","",613867346],
+  ["Dynamite","Taio Cruz","",1445026937],
+  ["Want to Want Me","Jason Derulo","",973769485],
+  ["Treasure","Bruno Mars","",887476664],
+  ["24K Magic","Bruno Mars","",1161504024],
+  ["That's What I Like","Bruno Mars","",1161504043],
+  ["When I Was Your Man","Bruno Mars","",572179987],
+  ["Marry You","Bruno Mars","",576670463],
+  ["Leave the Door Open","Silk Sonic","Bruno Mars|Anderson .Paak|Anderson Paak",1612867242],
+  ["Photograph","Ed Sheeran","",858512630],
+  ["Castle on the Hill","Ed Sheeran","",1193700917],
+  ["The A Team","Ed Sheeran","",466851320],
+  ["Galway Girl","Ed Sheeran","",1193700927],
+  ["I Don't Care","Ed Sheeran & Justin Bieber","Ed Sheeran|Justin Bieber",1464549844],
+  ["Stay with Me","Sam Smith","",1440814425],
+  ["Too Good at Goodbyes","Sam Smith","",1536646948],
+  ["Unholy","Sam Smith & Kim Petras","Sam Smith|Kim Petras",1680907765],
+  ["Stitches","Shawn Mendes","",1440849718],
+  ["Treat You Better","Shawn Mendes","",1440892713],
+  ["Señorita","Shawn Mendes & Camila Cabello","Shawn Mendes|Camila Cabello",1468910018],
+  ["Havana","Camila Cabello feat. Young Thug","Camila Cabello|Young Thug",1321217032],
+  ["Attention","Charlie Puth","",1293229677],
+  ["See You Again","Wiz Khalifa feat. Charlie Puth","Wiz Khalifa|Charlie Puth",966411602],
+  ["Baby","Justin Bieber feat. Ludacris","Justin Bieber|Ludacris",1443008970],
+  ["Love Yourself","Justin Bieber","",1440826328],
+  ["What Do You Mean?","Justin Bieber","",1440829606],
+  ["Lose You to Love Me","Selena Gomez","",1506661712],
+  ["Love Story","Taylor Swift","",1452879748],
+  ["You Belong with Me","Taylor Swift","",1452879752],
+  ["We Are Never Ever Getting Back Together","Taylor Swift","",1590368461],
+  ["Bad Blood","Taylor Swift","",1445888400],
+  ["Look What You Made Me Do","Taylor Swift","",1440934255],
+  ["Fortnight","Taylor Swift feat. Post Malone","Taylor Swift|Post Malone",1736268194],
+  ["I Kissed a Girl","Katy Perry","",716036187],
+  ["Hot n Cold","Katy Perry","",1462118209],
+  ["California Gurls","Katy Perry feat. Snoop Dogg","Katy Perry|Snoop Dogg",1013032940],
+  ["Dark Horse","Katy Perry","",1440871474],
+  ["Just Dance","Lady Gaga feat. Colby O'Donis","Lady Gaga|Gaga",1445006767],
+  ["Paparazzi","Lady Gaga","",1444271826],
+  ["Alejandro","Lady Gaga","",1476727671],
+  ["Born This Way","Lady Gaga","",1440824264],
+  ["Abracadabra","Lady Gaga","",1792667005],
+  ["All About That Bass","Meghan Trainor","",1107076591],
+  ["Price Tag","Jessie J feat. B.o.B","Jessie J|B.o.B",1444420374],
+  ["Bang Bang","Jessie J, Ariana Grande & Nicki Minaj","Jessie J|Ariana Grande|Nicki Minaj",1440853242],
+  ["Super Bass","Nicki Minaj","",1440910489],
+  ["Starships","Nicki Minaj","",1651049880],
+  ["Fancy","Iggy Azalea feat. Charli XCX","Iggy Azalea|Charli XCX",1442872952],
+  ["Thrift Shop","Macklemore & Ryan Lewis feat. Wanz","Macklemore|Ryan Lewis",1454448760],
+  ["Can't Hold Us","Macklemore & Ryan Lewis feat. Ray Dalton","Macklemore|Ryan Lewis|Ray Dalton",560097694],
+  ["Stressed Out","Twenty One Pilots","21 Pilots",974485474],
+  ["Demons","Imagine Dragons","",1641822171],
+  ["Natural","Imagine Dragons","",1437948973],
+  ["Feel It Still","Portugal. The Man","Portugal the Man",1229315050],
+  ["Shut Up and Dance","Walk the Moon","",1473891823],
+  ["We Are Young","fun. feat. Janelle Monáe","fun.|Fun|Janelle Monae",463207147],
+  ["Best Day of My Life","American Authors","",1443219769],
+  ["Pompeii","Bastille","",715531601],
+  ["Video Games","Lana Del Rey","",1440724858],
+  ["Summertime Sadness","Lana Del Rey","",1440810495],
+  ["Young and Beautiful","Lana Del Rey","",1440820378],
+  ["Team","Lorde","",1440818672],
+  ["Ocean Eyes","Billie Eilish","",1440899467],
+  ["when the party's over","Billie Eilish","",1450695872],
+  ["lovely","Billie Eilish & Khalid","Billie Eilish|Khalid",1369380479],
+  ["What Was I Made For?","Billie Eilish","",1696819855],
+  ["good 4 u","Olivia Rodrigo","",1560735856],
+  ["vampire","Olivia Rodrigo","",1694768031],
+  ["Say So","Doja Cat","",1512329645],
+  ["Paint The Town Red","Doja Cat","",1705257405],
+  ["Kiss Me More","Doja Cat feat. SZA","Doja Cat|SZA",1577637152],
+  ["Kill Bill","SZA","",1657869393],
+  ["Save Your Tears","The Weeknd","",1499386369],
+  ["Starboy","The Weeknd feat. Daft Punk","The Weeknd|Weeknd|Daft Punk",1440870375],
+  ["Can't Feel My Face","The Weeknd","",1440858500],
+  ["The Hills","The Weeknd","",1440858495],
+  ["rockstar","Post Malone feat. 21 Savage","Post Malone|21 Savage",1373506170],
+  ["Better Now","Post Malone","",1373506180],
+  ["I Had Some Help","Post Malone feat. Morgan Wallen","Post Malone|Morgan Wallen",1744452425],
+  ["God's Plan","Drake","",1406109863],
+  ["One Dance","Drake feat. Wizkid & Kyla","Drake|Wizkid|Kyla",1440841384],
+  ["Hotline Bling","Drake","",1440841730],
+  ["In My Feelings","Drake","",1406109901],
+  ["HUMBLE.","Kendrick Lamar","",1440907873],
+  ["Not Like Us","Kendrick Lamar","",1781353929],
+  ["MONTERO (Call Me By Your Name)","Lil Nas X","",1559318719],
+  ["INDUSTRY BABY","Lil Nas X & Jack Harlow","Lil Nas X|Jack Harlow",1577414972],
+  ["Adore You","Harry Styles","",1485802970],
+  ["Sign of the Times","Harry Styles","",1226034393],
+  ["Physical","Dua Lipa","",1804392847],
+  ["Houdini","Dua Lipa","",1715337251],
+  ["Dance The Night","Dua Lipa","",1689238922],
+  ["Break My Heart","Dua Lipa","",1551800735],
+  ["Party in the U.S.A.","Miley Cyrus","",1446859735],
+  ["Sucker","Jonas Brothers","",1461478389],
+  ["Juice","Lizzo","",1481229910],
+  ["About Damn Time","Lizzo","",1619135106],
+  ["Beggin'","Måneskin","Maneskin",1320781379],
+  ["Beautiful Things","Benson Boone","",1724488124],
+  ["Good Luck, Babe!","Chappell Roan","",1737497080],
+  ["Pink Pony Club","Chappell Roan","",1675173768],
+  ["Please Please Please","Sabrina Carpenter","",1752767330],
+  ["Taste","Sabrina Carpenter","",1795512308],
+  ["A Bar Song (Tipsy)","Shaboozey","",1749591722],
+  ["That's So True","Gracie Abrams","",1775581103],
+  ["Ordinary","Alex Warren","",1793663645],
+  ["Love Me Like You Do","Ellie Goulding","",1440910889],
+  ["Burn","Ellie Goulding","",1445846535],
+  ["Unstoppable","Sia","",1055074639],
+  ["Cold Water","Major Lazer feat. Justin Bieber & MØ","Major Lazer|Justin Bieber|MØ",1438123878],
+  ["Turn Down for What","DJ Snake & Lil Jon","DJ Snake|Lil Jon",786489670],
+  ["I Took a Pill in Ibiza","Mike Posner","",1442858354],
+  ["7 Years","Lukas Graham","",1442650794],
+  ["This Girl","Kungs vs. Cookin' on 3 Burners","Kungs|Cookin on 3 Burners",1440894921],
+  ["Sofia","Alvaro Soler","Álvaro Soler",1534111691],
+  ["Don't Be So Shy","Imany","",1559516568],
+  ["Waves","Mr. Probz","Mr Probz|Robin Schulz",1532430833],
+  ["Stolen Dance","Milky Chance","",1608587368],
+  ["Wellerman","Nathan Evans","",1550191532],
+  ["Murder on the Dancefloor","Sophie Ellis-Bextor","",1443920952],
+  ["Running Up That Hill (A Deal with God)","Kate Bush","",1675560578],
+  ["Wuthering Heights","Kate Bush","",726230471],
+  ["Holding Out for a Hero","Bonnie Tyler","",1164757336],
+  ["I Love Rock 'n' Roll","Joan Jett & the Blackhearts","Joan Jett",6823051502],
+  ["It's Raining Men","The Weather Girls","Weather Girls",273400238],
+  ["Believe","Cher","",73273491],
+  ["Sweat (A La La La La Long)","Inner Circle","",1718311595],
+  ["Thank You","Dido","",298141400],
+  ["White Flag","Dido","",298166604],
+  ["Don't Know Why","Norah Jones","",1624173757],
+  ["Nine Million Bicycles","Katie Melua","",1528517557],
+  ["This Is the Life","Amy Macdonald","",1440717953],
+  ["I'm Outta Love","Anastacia","",250558355],
+  ["Left Outside Alone","Anastacia","",261776135],
+  ["Never Ever","All Saints","",78983589],
+  ["Push the Button","Sugababes","",1442404618],
+  ["Whole Again","Atomic Kitten","",724499831],
+  ["When You Say Nothing at All","Ronan Keating","",1443996763],
+  ["Love Is All Around","Wet Wet Wet","",1444131899],
+  ["Tears in Heaven","Eric Clapton","",1648144423],
+  ["Wonderful Tonight","Eric Clapton","",1440783103],
+  ["Englishman in New York","Sting","",1650882898],
+  ["Shape of My Heart","Sting","",1725377410],
+  ["Wicked Game","Chris Isaak","",6785859394],
+  ["I'm Gonna Be (500 Miles)","The Proclaimers","Proclaimers",693789044],
+  ["Ice Ice Baby","Vanilla Ice","",292538652],
+  ["U Can't Touch This","MC Hammer","Hammer",724647729],
+  ["Pump Up the Jam","Technotronic","",1440800296],
+  ["Gonna Make You Sweat (Everybody Dance Now)","C+C Music Factory","C and C Music Factory",349288792],
+  ["The Power","Snap!","",1498447546],
+  ["Ride on Time","Black Box","",690357445],
+  ["Walk on the Wild Side","Lou Reed","",976827230],
+  ["Let's Dance","David Bowie","",926949970],
+  ["Starman","David Bowie","",726174735],
+  ["Life on Mars?","David Bowie","",1039798013],
+  ["Let's Groove","Earth, Wind & Fire","",523229275],
+  ["Ain't Nobody","Rufus & Chaka Khan","Chaka Khan|Rufus",1291437197],
+  ["Don't Worry, Be Happy","Bobby McFerrin","",723398328],
+  ["(I Just) Died in Your Arms","Cutting Crew","",724598224],
+  ["The Sun Always Shines on T.V.","a-ha","",1035047673],
+  ["Suspicious Minds","Elvis Presley","",260776042],
+  ["Hit the Road Jack","Ray Charles","",903334778],
+  ["Rock Around the Clock","Bill Haley & His Comets","Bill Haley",319495705],
+  ["Tutti Frutti","Little Richard","",1440936639],
+  ["La Bamba","Ritchie Valens","",662658615],
+  ["That's Amore","Dean Martin","",1562923813],
+  ["Theme from New York, New York","Frank Sinatra","",1440858721],
+  ["Fly Me to the Moon","Frank Sinatra","",1443167444],
+  ["At Last","Etta James","",1440839443],
+  ["Unchained Melody","The Righteous Brothers","Righteous Brothers",1440492772],
+  ["Oh, Pretty Woman","Roy Orbison","",872478306],
+  ["I'm a Believer","The Monkees","Monkees",4512481],
+  ["Happy Together","The Turtles","Turtles",79087150],
+  ["San Francisco (Be Sure to Wear Flowers in Your Hair)","Scott McKenzie","",352008332],
+  ["A Whiter Shade of Pale","Procol Harum","",1682051688],
+  ["I Got You Babe","Sonny & Cher","Sonny and Cher",940591464],
+  ["Sex Bomb","Tom Jones & Mousse T.","Tom Jones|Mousse T",1743901086],
+  ["It's Not Unusual","Tom Jones","",1443811916],
+  ["Chirpy Chirpy Cheep Cheep","Middle of the Road","",313313845],
+  ["In the Summertime","Mungo Jerry","",1440741632],
+  ["Get It On","T. Rex","T Rex",1440805585],
+  ["Cum On Feel the Noize","Slade","",6795979898],
+  ["The Ballroom Blitz","Sweet","The Sweet",1110348474],
+  ["You Sexy Thing","Hot Chocolate","",693504632],
+  ["Born to Be Alive","Patrick Hernandez","",404333806],
+  ["Funkytown","Lipps Inc.","Lipps Inc",1442266832],
+  ["My Sharona","The Knack","Knack",716268684],
+  ["Video Killed the Radio Star","The Buggles","Buggles",1443715299],
+  ["Vienna","Ultravox","",1630208770],
+  ["Bette Davis Eyes","Kim Carnes","",714976249],
+  ["Physical","Olivia Newton-John","",1880871417],
+  ["You're the One That I Want","John Travolta & Olivia Newton-John","John Travolta|Olivia Newton-John|Travolta",1440844700],
+  ["You Make My Dreams","Daryl Hall & John Oates","Hall & Oates|Hall and Oates",620327096],
+  ["Bochum","Herbert Grönemeyer","",1020603827],
+  ["Flugzeuge im Bauch","Herbert Grönemeyer","",1020603818],
+  ["Was soll das?","Herbert Grönemeyer","",1440949928],
+  ["Halt mich","Herbert Grönemeyer","",1020603821],
+  ["Leuchtturm","Nena","",1765320389],
+  ["Nur geträumt","Nena","",1446014712],
+  ["Wunder geschehen","Nena","",1529449704],
+  ["Altes Fieber","Die Toten Hosen","Toten Hosen",564656323],
+  ["Zehn kleine Jägermeister","Die Toten Hosen","Toten Hosen",478013623],
+  ["Steh auf, wenn du am Boden bist","Die Toten Hosen","Toten Hosen",269737027],
+  ["Männer sind Schweine","Die Ärzte","Ärzte|Aerzte",1521301448],
+  ["Junge","Die Ärzte","Ärzte|Aerzte",1521294328],
+  ["Zu spät","Die Ärzte","Ärzte|Aerzte",1533958035],
+  ["Lasse redn","Die Ärzte","Ärzte|Aerzte",1521313600],
+  ["Engel","Rammstein","",1390562683],
+  ["Ich will","Rammstein","",1445751569],
+  ["Deutschland","Rammstein","",1456789852],
+  ["Mein Herz brennt","Rammstein","",1445751572],
+  ["Schwarz zu Blau","Peter Fox","",1128145473],
+  ["Augenbling","Seeed","",1821907871],
+  ["Aufstehn!","Seeed feat. Cee-Lo Green","Seeed|Cee-Lo Green",1821908107],
+  ["Einmal um die Welt","Cro","",1806154799],
+  ["Bauch und Kopf","Mark Forster","",860478398],
+  ["Wir sind groß","Mark Forster","",1280912823],
+  ["194 Länder","Mark Forster","",1484985380],
+  ["Ultraleicht","Andreas Bourani","",1444408806],
+  ["Ich lass für dich das Licht an","Revolverheld","",667473617],
+  ["Das Beste","Silbermond","",1105987739],
+  ["Leichtes Gepäck","Silbermond","",1039817539],
+  ["Irgendwas bleibt","Silbermond","",1105986975],
+  ["Guten Tag","Wir sind Helden","",723748832],
+  ["Gekommen um zu bleiben","Wir sind Helden","",723380527],
+  ["'54, '74, '90, 2006","Sportfreunde Stiller","",1629643058],
+  ["Applaus, Applaus","Sportfreunde Stiller","",1629641109],
+  ["Schwule Mädchen","Fettes Brot","",1840171704],
+  ["Bettina, zieh dir bitte etwas an","Fettes Brot","",1840179493],
+  ["Sie ist weg","Die Fantastischen Vier","Fanta 4|Fantastischen Vier|Fanta Vier",948649721],
+  ["Lieder","Adel Tawil","",1439457212],
+  ["Ist da jemand","Adel Tawil","",1627528470],
+  ["Vom selben Stern","Ich + Ich","Ich und Ich",1558826102],
+  ["So soll es bleiben","Ich + Ich","Ich und Ich",1558860434],
+  ["Pflaster","Ich + Ich","Ich und Ich",1558860554],
+  ["Liebe ist alles","Rosenstolz","",1440892180],
+  ["Gib mir Sonne","Rosenstolz","",1440892251],
+  ["Du hast mich tausendmal belogen","Andrea Berg","",256033333],
+  ["Wahnsinn","Wolfgang Petry","Wolle Petry",1074872657],
+  ["Hey Baby (Uhh, Ahh)","DJ Ötzi","",1437362028],
+  ["Nessaja","Peter Maffay","",253788243],
+  ["Du","Peter Maffay","",207071929],
+  ["Willenlos","Marius Müller-Westernhagen","Westernhagen",153464659],
+  ["Abenteuerland","Pur","",1440856754],
+  ["Lena","Pur","",1440857080],
+  ["So lang' man Träume noch leben kann","Münchener Freiheit","",209594192],
+  ["Blaue Augen","Ideal","",41255576],
+  ["Hurra, hurra, die Schule brennt","Extrabreit","",1856744316],
+  ["Ich will Spaß","Markus","",306312074],
+  ["Sternenhimmel","Hubert Kah","",901876738],
+  ["Bruttosozialprodukt","Geier Sturzflug","",463718521],
+  ["Sehnsucht (Ich will raus)","Purple Schulz","",724120597],
+  ["1000 und 1 Nacht (Zoom!)","Klaus Lage","",1719834135],
+  ["Das Model","Kraftwerk","",726157363],
+  ["Du hast den Farbfilm vergessen","Nina Hagen","",468943390],
+  ["Alt wie ein Baum","Puhdys","",402662118],
+  ["Am Fenster","City","",469220031],
+  ["Lass die Musik an","Madsen","",1756525569],
+  ["Tanz der Moleküle","Mia.","Mia",1226269443],
+  ["Allein Allein","Polarkreis 18","",1444406010],
+  ["Wovon sollen wir träumen","Frida Gold","",6821999619],
+  ["Leiser","LEA","",1425775854],
+  ["Zu dir","LEA","",1425775651],
+  ["Kreise","Johannes Oerding","",1212424046],
+  ["Alles brennt","Johannes Oerding","",937325767],
+  ["iD","Michael Patrick Kelly","",1299022526],
+  ["Eiserner Steg","Philipp Poisel","",1679997478],
+  ["Wolke 7","Max Herre feat. Philipp Poisel","Max Herre|Philipp Poisel",1444401835],
+  ["Schönste Zeit","Bosse","",1810297199],
+  ["Der letzte Tanz","Bosse","",1533357366],
+  ["Ich will nicht nach Berlin","Kraftklub","",1440778791],
+  ["Barfuß am Klavier","AnnenMayKantereit","",1440842648],
+  ["Oft gefragt","AnnenMayKantereit","",1444402185],
+  ["Wildberry Lillet","Nina Chuba","",1636729980],
+  ["Bilder im Kopf","Sido","",1440823414],
+  ["Astronaut","Sido feat. Andreas Bourani","Sido|Andreas Bourani",1440829376],
+  ["Lila Wolken","Marteria, Yasha & Miss Platnum","Marteria|Yasha|Miss Platnum",1806691698],
+  ["Dich zu lieben","Roland Kaiser","",634870693],
+  ["Joana","Roland Kaiser","",1284708858],
+  ["Santa Maria","Roland Kaiser","",634870211],
+  ["Ti amo","Howard Carpendale","",724311769],
+  ["Hello Again","Howard Carpendale","",724311867],
+  ["Anita","Costa Cordalis","",326422804],
+  ["Ein bißchen Frieden","Nicole","",274740408],
+  ["Die kleine Kneipe","Peter Alexander","",1549871482],
+  ["Fiesta Mexicana","Rex Gildo","",402658123],
+  ["Marmor, Stein und Eisen bricht","Drafi Deutscher","",40548009],
+  ["Aber bitte mit Sahne","Udo Jürgens","",331872178],
+  ["Merci, Chérie","Udo Jürgens","",331871852],
+  ["Er gehört zu mir","Marianne Rosenberg","",703536400],
+  ["Ich liebe das Leben","Vicky Leandros","",1440923428],
+  ["An der Nordseeküste","Klaus & Klaus","Klaus und Klaus",163269498],
+  ["Ich möcht' so gern Dave Dudley hör'n","Truck Stop","",1442360440],
+  ["Verdamp lang her","BAP","",724733283],
+  ["Viva Colonia","Höhner","",724964346],
+  ["Superjeilezick","Brings","",1444322979],
+  ["Drink doch eine met","Bläck Fööss","",1442246732],
+  ["Millionär","Die Prinzen","Prinzen",1675311511],
+  ["Herz an Herz","Blümchen","",209728551],
+  ["Boomerang","Blümchen","",209730268],
+  ["Eins, zwei, Polizei","Mo-Do","MoDo",1763298900],
+  ["Dschinghis Khan","Dschinghis Khan","",253921794],
+  ["Moskau","Dschinghis Khan","",1357124994],
+  ["Kein Schwein ruft mich an","Max Raabe & Palast Orchester","Max Raabe",1195120521],
+  ["Du trägst keine Liebe in dir","Echt","",1443398967],
+  ["Liebeslied","Absolute Beginner","Beginner",1440731825],
+  ["A-N-N-A","Freundeskreis","",298144521],
+  ["Klar","Jan Delay","",1443775840],
+  ["Remmidemmi (Yippie Yippie Yeah)","Deichkind","",1442436604],
+  ["Leider geil","Deichkind","",1440952009],
+  ["Hamma!","Culcha Candela","",1593834489],
+  ["Nein, Mann!","Laserkraft 3D","",1699190840],
+  ["Willst du","Alligatoah","",1684353873],
+  ["Das Spiel","Annett Louisan","",1808004832],
+  ["36grad","2raumwohnung","2 Raumwohnung",1676010517],
+  ["Für dich","Yvonne Catterfeld","",269445881],
+  ["Daylight in Your Eyes","No Angels","",1540961282]
 ];
 
 const PER_DAY_SLOTS = 10;           // so viele Listenplätze „verbraucht“ jeder Tag
@@ -571,10 +1469,20 @@ const EPOCH = Date.UTC(2026, 10, 2); // Starttag des Spiels
 const COUNTS = [5, 7, 10];
 const TIMES = [15, 20, 30];
 
-/* ---------- Speicher (lokal im Browser) ---------- */
+/* ---------- Speicher (lokal im Browser, getrennt pro Person) ---------- */
+const PROFILES_KEY = "tagesmix-profiles";
+let profiles = (() => {
+  try { const p = JSON.parse(localStorage.getItem(PROFILES_KEY)); if (p && p.list && p.list.length) return p; } catch (e) {}
+  return { current: "main", list: [{ id: "main", name: "Ich" }] };
+})();
+if (!profiles.list.some(p => p.id === profiles.current)) profiles.current = "main";
+function saveProfiles() { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles)); } catch (e) {} }
+function prefixFor(id) { return id === "main" ? "tagesmix:" : "tagesmix@" + id + ":"; }   // „main“ = bisherige Spielstände
+function prefix() { return prefixFor(profiles.current); }
+function currentName() { const p = profiles.list.find(x => x.id === profiles.current); return p ? p.name : "Ich"; }
 const store = {
-  get(k, fb) { try { const v = localStorage.getItem("tagesmix:" + k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } },
-  set(k, v) { try { localStorage.setItem("tagesmix:" + k, JSON.stringify(v)); } catch (e) {} }
+  get(k, fb) { try { const v = localStorage.getItem(prefix() + k); return v ? JSON.parse(v) : fb; } catch (e) { return fb; } },
+  set(k, v) { try { localStorage.setItem(prefix() + k, JSON.stringify(v)); } catch (e) {} }
 };
 
 /* ---------- Datum ---------- */
@@ -593,7 +1501,21 @@ function permFor(cycle) {
   for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
   return (permCache[cycle] = p);
 }
+// Erweiterung Dezember 2026: Ab dem 3.12. kommen zuerst die neuen Songs (ab Listenplatz NEW_START),
+// jeden Tag die nächsten 10 – für alle Spieler:innen am selben Tag dieselben.
+const NEW_START = 270;
+const NEW_PHASE_DAY = 31;            // dayIndex des 3.12.2026
+let newPermCache = null;
+function newPerm() {
+  if (newPermCache) return newPermCache;
+  const rng = mulberry32(20261203);
+  const p = []; for (let i = NEW_START; i < SONGS.length; i++) p.push(i);
+  for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  return (newPermCache = p);
+}
 function candidatesForDay(d) {
+  const np = newPerm(), k = d - NEW_PHASE_DAY;
+  if (k >= 0 && (k + 1) * PER_DAY_SLOTS <= np.length) return np.slice(k * PER_DAY_SLOTS, k * PER_DAY_SLOTS + 30);
   const L = SONGS.length, out = [], seen = new Set();
   const start = ((d * PER_DAY_SLOTS) % (L * 1000) + L * 1000) % (L * 1000);
   for (let k = 0; out.length < 30 && k < L; k++) {
@@ -637,9 +1559,18 @@ function close(a, b) {
   if (L <= 5) return false;            // kurze Wörter müssen exakt stimmen (sonst Hello = Cello)
   return d <= 1 || 1 - d / L >= 0.75;
 }
+// Alle Titel der Liste: Wer exakt den Titel eines anderen Songs eintippt, liegt falsch
+// (sonst würde z. B. „Back to Black“ für „Back in Black“ zählen).
+let titleSetCache = null;
+function knownTitles() {
+  if (!titleSetCache) { titleSetCache = new Set(); SONGS.forEach(s => { titleSetCache.add(core(mainTitle(s[0]))); titleSetCache.add(core(s[0])); }); }
+  return titleSetCache;
+}
 function titleOk(ans, title) {
   const a = core(ans); if (!a) return false;
   const targets = [core(mainTitle(title)), core(title)];
+  if (targets.includes(a)) return true;
+  if (knownTitles().has(a)) return false;
   return targets.some(t => close(a, t)
     || (t.length >= 10 && t.startsWith(a) && a.length >= t.length * 0.6)
     || (t.length >= 4 && a.length <= t.length * 1.5 && (" " + a + " ").includes(" " + t + " ")));
@@ -712,51 +1643,68 @@ function coverUrl(s) {
   const [srv, u, file] = s.split("/");
   return "https://is" + srv[0] + "-ssl.mzstatic.com/image/thumb/" + srv.slice(1) + "/v4/" + u.slice(0, 2) + "/" + u.slice(2, 4) + "/" + u.slice(4, 6) + "/" + dashUuid(u) + "/" + file + "/300x300bb.jpg";
 }
-async function resolveSong(idx) {
+function appleSearchLink(song) { return "https://music.apple.com/de/search?term=" + encodeURIComponent(mainTitle(song[0]) + " " + song[1]); }
+// a) Hörprobe fest in der Liste hinterlegt
+function fromEmbedded(idx) {
+  const song = SONGS[idx], m = song[3];
+  return { idx, title: song[0], artist: song[1], preview: audioUrl(m[0]), cover: coverUrl(m[1]), year: m[2], link: appleSearchLink(song) };
+}
+// b) Apple-Track-ID hinterlegt: Daten kommen aus einer einzigen Sammelabfrage
+function fromCatalog(idx, x) {
   const song = SONGS[idx];
-  // 1. Fest hinterlegte Daten (funktionieren auf jedem Gerät, auch am iPhone)
-  if (song[3]) {
-    const m = song[3];
-    return { idx, title: song[0], artist: song[1], preview: audioUrl(m[0]), cover: coverUrl(m[1]), year: m[2],
-      link: "https://music.apple.com/de/search?term=" + encodeURIComponent(mainTitle(song[0]) + " " + song[1]) };
-  }
-  // 2. Neu ergänzte Songs: live im Apple-Katalog suchen
-  const term = encodeURIComponent(mainTitle(song[0]) + " " + song[1].replace(/\bfeat\.?/i, ""));
+  return { idx, title: song[0], artist: song[1], preview: x.previewUrl,
+    cover: (x.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
+    year: x.releaseDate ? x.releaseDate.slice(0, 4) : "", link: x.trackViewUrl || appleSearchLink(song) };
+}
+let catalogDown = false;            // nach einem Netzfehler in dieser Runde nicht weiter fragen
+async function lookupIds(ids) {
+  const map = {};
+  if (!ids.length || catalogDown) return map;
+  const url = "https://itunes.apple.com/lookup?id=" + ids.join(",") + "&country=DE";
+  let data = null;
+  try { const r = await fetch(url); if (!r.ok) throw new Error("status " + r.status); data = JSON.parse(await r.text()); }
+  catch (e) { try { data = await jsonp(url); } catch (e2) { catalogDown = true; } }
+  (data && data.results || []).forEach(x => { if (x.trackId && x.previewUrl) map[x.trackId] = x; });
+  return map;
+}
+// c) Song ohne hinterlegte Daten (selbst ergänzt): einzeln im Katalog suchen
+async function searchSong(idx) {
+  if (catalogDown) return null;
+  const song = SONGS[idx];
+  const term = encodeURIComponent(mainTitle(song[0]) + " " + song[1].replace(/\bfeat\..*$/i, ""));
   const url = "https://itunes.apple.com/search?term=" + term + "&media=music&entity=song&limit=15&country=DE";
   let data;
-  try {
-    const r = await fetch(url);
-    data = JSON.parse(await r.text());
-  } catch (e) {
-    data = await jsonp(url); // Ersatzweg, falls fetch blockiert ist
-  }
+  try { const r = await fetch(url); data = JSON.parse(await r.text()); }
+  catch (e) { try { data = await jsonp(url); } catch (e2) { catalogDown = true; return null; } }
   const res = (data && data.results || []).filter(r => r.previewUrl);
-  const names = artistNames(song);
-  const aOk = r => { const n = norm(r.artistName); return names.some(x => n.includes(x) || x.includes(n) || close(n, x)); };
-  const tOk = r => { const t = norm(mainTitle(r.trackName)), m = norm(mainTitle(song[0])); return t === m || t.startsWith(m) || close(t, m); };
-  // Originalversion bevorzugen: Remixe, Live- und Karaoke-Fassungen nach hinten
+  const names = artistNames(song).full;
+  const aOk = r => { const n = core(r.artistName); return names.some(x => n.includes(x) || x.includes(n) || close(n, x)); };
+  const tOk = r => { const t = core(mainTitle(r.trackName)), m = core(mainTitle(song[0])); return t === m || t.startsWith(m) || close(t, m); };
   const BAD = /\b(remix|mix|live|karaoke|instrumental|acoustic|akustik|unplugged|sped up|slowed|cover|tribute)\b/i;
-  const rank = r => (norm(mainTitle(r.trackName)) === norm(mainTitle(song[0])) ? 2 : 0) - (BAD.test(r.trackName + " " + (r.collectionName || "")) ? 3 : 0);
+  const rank = r => (core(mainTitle(r.trackName)) === core(mainTitle(song[0])) ? 2 : 0) - (BAD.test(r.trackName + " " + (r.collectionName || "")) ? 3 : 0);
   const pick = res.filter(r => aOk(r) && tOk(r)).sort((x, y) => rank(y) - rank(x))[0];
-  if (!pick) return null;
-  return {
-    idx, title: song[0], artist: song[1],
-    preview: pick.previewUrl,
-    cover: (pick.artworkUrl100 || "").replace("100x100bb", "300x300bb"),
-    year: pick.releaseDate ? pick.releaseDate.slice(0, 4) : "",
-    link: pick.trackViewUrl || ""
-  };
+  return pick ? fromCatalog(idx, pick) : null;
 }
-// Sammelt n spielbare Songs. Hinterlegte Songs sind sofort da; nur neu ergänzte
-// Songs werden einzeln (nacheinander) im Katalog gesucht, damit Apple nichts blockiert.
+async function resolveMany(idxs) {
+  const out = {}, ids = [];
+  idxs.forEach(i => { const d = SONGS[i][3]; if (Array.isArray(d)) out[i] = fromEmbedded(i); else if (typeof d === "number") ids.push(d); });
+  if (ids.length) {
+    const map = await lookupIds(ids);
+    idxs.forEach(i => { const d = SONGS[i][3]; if (typeof d === "number" && map[d]) out[i] = fromCatalog(i, map[d]); });
+  }
+  for (const i of idxs) if (SONGS[i][3] == null && !(i in out)) out[i] = await searchSong(i);
+  return out;
+}
+// Sammelt n spielbare Songs in der Reihenfolge der Kandidaten (meist mit einer einzigen Abfrage)
 async function buildRound(cands, n, exclude = new Set()) {
-  const out = [], seen = new Set(exclude);
-  for (const i of cands) {
-    if (out.length >= n) break;
-    if (seen.has(i)) continue;
-    seen.add(i);
-    const r = await resolveSong(i).catch(() => null);
-    if (r) out.push(r);
+  catalogDown = false;
+  const out = [], seen = new Set(exclude); let ptr = 0;
+  while (out.length < n && ptr < cands.length) {
+    const batch = [];
+    while (batch.length < n - out.length && ptr < cands.length) { const i = cands[ptr++]; if (!seen.has(i)) { seen.add(i); batch.push(i); } }
+    if (!batch.length) break;
+    const res = await resolveMany(batch);
+    batch.forEach(i => { if (res[i] && out.length < n) out.push(res[i]); });
   }
   return out;
 }
@@ -766,10 +1714,24 @@ function dailyPool() {
   const rest = permFor(9999).filter(i => !first.includes(i));
   return first.concat(rest);
 }
+// Bereits gehörte Songs dieser Person (Tagesmixe und Training)
+function seenSet() {
+  const s = new Set(store.get("seen", []));
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(prefix() + "day:")) continue;
+      const g = JSON.parse(localStorage.getItem(k));
+      (g && g.songs || []).forEach(x => s.add(x.idx));
+    }
+  } catch (e) {}
+  return s;
+}
+function markSeen(idx) { const s = store.get("seen", []); if (!s.includes(idx)) { s.push(idx); store.set("seen", s); } }
 
 /* ---------- Oberfläche ---------- */
 const $ = id => document.getElementById(id);
-const views = ["home", "loading", "play", "end", "statsView"];
+const views = ["home", "loading", "play", "end", "statsView", "playersView"];
 function show(v) { views.forEach(x => $(x).hidden = x !== v); window.scrollTo(0, 0); }
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2200); }
 
@@ -829,6 +1791,7 @@ function renderHome() {
     $("homeSub").textContent = `${settings.count} Songs, je ${settings.time} Sekunden. Tippe Titel und Interpret ein, bevor die Zeit abläuft.`;
     btn("Tagesmix starten", "btn-primary", startDaily);
   }
+  btn("Quiz mit Freund:innen teilen", "btn-quiet", shareQuiz);
 }
 
 async function startDaily() {
@@ -856,8 +1819,10 @@ async function startTraining() {
   show("loading"); $("loadingText").textContent = "Trainingsrunde wird geladen …";
   primeAudio();
   const today = new Set(candidatesForDay(dayIndex()).slice(0, PER_DAY_SLOTS));
-  const pool = SONGS.map((_, i) => i).filter(i => !today.has(i));
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const seen = seenSet();
+  const shuffled = SONGS.map((_, i) => i).filter(i => !today.has(i));
+  for (let i = shuffled.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+  const pool = shuffled.filter(i => !seen.has(i)).concat(shuffled.filter(i => seen.has(i)));   // Ungehörtes zuerst
   const songs = await buildRound(pool, settings.count);
   if (songs.length < settings.count) return loadError();
   game = { mode: "training", date: todayKey(), time: settings.time, songs, answers: [], finished: false };
@@ -948,6 +1913,7 @@ function submit(skipped) {
   const secs = startedAt ? Math.min(game.time, (performance.now() - startedAt) / 1000) : game.time;
   const ans = Object.assign({ title: t, artist: a, secs: Math.round(secs * 10) / 10 }, scoreAnswer(t, a, song));
   game.answers.push(ans);
+  markSeen(song.idx);
   if (game.mode === "daily") store.set("day:" + game.date, game);
   showReveal(song, ans);
 }
@@ -1009,18 +1975,33 @@ function showEnd(g) {
   });
   const acts = $("endActions"); acts.innerHTML = "";
   const btn = (txt, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = txt; b.onclick = fn; acts.appendChild(b); };
-  if (g.mode === "daily") btn("Ergebnis kopieren", "btn-primary", () => share(g));
+  if (g.mode === "daily") btn("Ergebnis teilen", "btn-primary", () => share(g));
   btn(g.mode === "daily" ? "Trainingsrunde spielen" : "Noch eine Trainingsrunde", "btn-quiet", startTraining);
   btn("Zum Start", "btn-quiet", () => { renderHome(); show("home"); });
 }
 
+function shareLink() { return location.origin + location.pathname; }
+function copyText(text, msg) {
+  const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast(msg); } catch (e) { toast(text); } ta.remove(); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(msg), fallback);
+  else fallback();
+}
+// Teilen über das Teilen-Menü des Handys, sonst in die Zwischenablage
+async function shareOrCopy(data, copyValue, msg) {
+  if (navigator.share) {
+    try { await navigator.share(data); return; } catch (e) { if (e && e.name === "AbortError") return; }
+  }
+  copyText(copyValue, msg);
+}
+function shareQuiz() {
+  const url = shareLink();
+  shareOrCopy({ title: "Tagesmix", text: "Tagesmix: Jeden Tag Songs erraten – Titel und Interpret, gegen die Uhr. Spielst du mit?", url }, url, "Link kopiert");
+}
 function share(g) {
   const p = totalPoints(g), max = g.songs.length * 2;
   const grid = g.answers.map(a => ["⬛", "🟨", "🟩"][points(a)]).join("");
   const text = `Tagesmix ${new Date().toLocaleDateString("de-DE")}: ${p}/${max}\n${grid}`;
-  const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); toast("Ergebnis kopiert"); } catch (e) { toast(text); } ta.remove(); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast("Ergebnis kopiert"), fallback);
-  else fallback();
+  shareOrCopy({ title: "Tagesmix", text, url: shareLink() }, text + "\n" + shareLink(), "Ergebnis kopiert");
 }
 
 function showStats() {
@@ -1037,10 +2018,70 @@ function showStats() {
     s.innerHTML = "<b></b><span></span>"; s.querySelector("b").textContent = v; s.querySelector("span").textContent = l;
     $("statsGrid").appendChild(s);
   });
+  $("statsTitle").textContent = "Statistik · " + currentName();
   show("statsView");
 }
 $("statsBtn").onclick = () => { if (!$("play").hidden && !$("guessArea").hidden) return toast("Erst den Song beenden"); player.pause(); showStats(); };
 $("statsBack").onclick = () => { renderHome(); show("home"); };
+
+/* ---------- Personen ---------- */
+function renderPlayerChip() {
+  const n = currentName();
+  $("playerName").textContent = n;
+  $("playerInitial").textContent = n.trim().charAt(0) || "?";
+}
+function switchTo(id) {
+  profiles.current = id; saveProfiles();
+  location.reload();                                   // alles mit den Spielständen dieser Person neu laden
+}
+function removeProfile(id) {
+  const pre = prefixFor(id), keys = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre)) keys.push(k); } keys.forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  profiles.list = profiles.list.filter(p => p.id !== id); saveProfiles();
+  renderPlayers(); toast("Person entfernt");
+}
+function renderPlayers() {
+  const ul = $("peopleList"); ul.innerHTML = "";
+  profiles.list.forEach(p => {
+    const li = document.createElement("li");
+    const active = p.id === profiles.current;
+    li.innerHTML = '<span class="avatar"></span><span class="who"><span class="nm"></span><small></small></span><span class="acts"></span>';
+    li.querySelector(".avatar").textContent = p.name.trim().charAt(0) || "?";
+    li.querySelector(".nm").textContent = p.name;
+    let days = 0; try { days = Object.keys(JSON.parse(localStorage.getItem(prefixFor(p.id) + "history") || "{}")).length; } catch (e) {}
+    li.querySelector("small").textContent = (active ? "spielt gerade · " : "") + (days === 1 ? "1 Tag gespielt" : days + " Tage gespielt");
+    const acts = li.querySelector(".acts");
+    if (!active) {
+      const sw = document.createElement("button"); sw.type = "button"; sw.className = "mini primary"; sw.textContent = "Spielen";
+      sw.onclick = () => switchTo(p.id); acts.appendChild(sw);
+      if (p.id !== "main") {
+        const rm = document.createElement("button"); rm.type = "button"; rm.className = "mini"; rm.textContent = "Entfernen";
+        rm.onclick = () => {
+          if (rm.dataset.armed) return removeProfile(p.id);
+          rm.dataset.armed = "1"; rm.className = "mini danger"; rm.textContent = "Wirklich?";
+          setTimeout(() => { if (rm.isConnected) { delete rm.dataset.armed; rm.className = "mini"; rm.textContent = "Entfernen"; } }, 4000);
+        };
+        acts.appendChild(rm);
+      }
+    }
+    ul.appendChild(li);
+  });
+  $("shareUrl").textContent = shareLink();
+}
+$("playerBtn").onclick = () => { if (!$("play").hidden && !$("guessArea").hidden) return toast("Erst den Song beenden"); player.pause(); renderPlayers(); show("playersView"); };
+$("playersBack").onclick = () => { renderHome(); show("home"); };
+$("shareLinkBtn").onclick = shareQuiz;
+$("addPersonForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = $("newPerson").value.trim().slice(0, 20);
+  if (!name) { toast("Bitte einen Namen eingeben"); return; }
+  if (profiles.list.some(p => p.name.toLowerCase() === name.toLowerCase())) { toast("Diesen Namen gibt es schon"); return; }
+  const id = "p" + Date.now().toString(36);
+  profiles.list.push({ id, name }); saveProfiles();
+  $("newPerson").value = "";
+  switchTo(id);
+});
+renderPlayerChip();
 
 // Gespeicherte Runden mit der aktuellen Prüfung neu bewerten (einmal pro Prüf-Version)
 const SCORE_VERSION = 3;
@@ -1050,7 +2091,7 @@ function rescoreSaved() {
     const hist = store.get("history", {});
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (!k || !k.startsWith("tagesmix:day:")) continue;
+      if (!k || !k.startsWith(prefix() + "day:")) continue;
       const g = JSON.parse(localStorage.getItem(k));
       if (!g || !g.songs || !g.answers) continue;
       g.answers.forEach((ans, j) => { if (g.songs[j]) Object.assign(ans, scoreAnswer(ans.title, ans.artist, g.songs[j])); });
@@ -1063,6 +2104,26 @@ function rescoreSaved() {
 }
 rescoreSaved();
 renderHome();
+
+/* ---------- Automatisch auf die neueste Version aktualisieren ----------
+   Beim Öffnen fragt die App die Seite ungecacht ab. Gibt es eine neuere
+   Version, lädt sie sich unter einer neuen Adresse neu (umgeht den Zwischenspeicher).
+   Spielstände bleiben erhalten. */
+const APP_VERSION = "2026-12-03";
+$("versionNote").textContent = "App-Version: " + APP_VERSION;
+async function checkForUpdate() {
+  if (!$("play").hidden) return;                       // nie mitten im Song neu laden
+  try {
+    const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/const APP_VERSION = "([^"]+)"/);
+    if (!m || m[1] === APP_VERSION) return;
+    const want = "?v=" + encodeURIComponent(m[1]);
+    if (location.search !== want) location.replace(location.pathname + want);
+  } catch (e) {}
+}
+checkForUpdate();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
 </script>
 </body>
 </html>
